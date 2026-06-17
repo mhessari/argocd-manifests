@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: task-client
+  namespace: task-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: task-client
+  template:
+    metadata:
+      labels:
+        app: task-client
+    spec:
+      containers:
+        - name: task-client
+          image: task-client:latest
+          env:
+            - name: SERVER_URL
+              value: "http://task-server:8080"
