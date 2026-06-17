@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: task-client
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mhessari/argocd-manifests
+    targetRevision: HEAD
+    path: apps/task-client/overlays/local
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: task-system
+  syncPolicy:
+    automated:
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
