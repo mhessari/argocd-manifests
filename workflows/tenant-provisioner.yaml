@@ -1,0 +1,109 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tenant-provisioner
+  namespace: argo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: tenant-provisioner
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["create", "get", "patch"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create", "get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: tenant-provisioner
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: tenant-provisioner
+subjects:
+  - kind: ServiceAccount
+    name: tenant-provisioner
+    namespace: argo
+---
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: tenant-provisioner
+  namespace: argo
+spec:
+  serviceAccountName: tenant-provisioner
+  entrypoint: provision
+  arguments:
+    parameters:
+      - name: tenant-id
+        value: northline
+  templates:
+    - name: provision
+      steps:
+        - - name: create-namespace
+            template: create-namespace
+            arguments:
+              parameters:
+                - name: tenant-id
+                  value: "{{workflow.parameters.tenant-id}}"
+        - - name: apply-config
+            template: apply-config
+            arguments:
+              parameters:
+                - name: tenant-id
+                  value: "{{workflow.parameters.tenant-id}}"
+        - - name: validate
+            template: validate
+            arguments:
+              parameters:
+                - name: tenant-id
+                  value: "{{workflow.parameters.tenant-id}}"
+
+    - name: create-namespace
+      inputs:
+        parameters:
+          - name: tenant-id
+      script:
+        image: bitnami/kubectl:latest
+        command: [bash]
+        source: |
+          kubectl create namespace tenant-{{inputs.parameters.tenant-id}} \
+            --dry-run=client -o yaml | kubectl apply -f -
+          echo "namespace tenant-{{inputs.parameters.tenant-id}} ready"
+
+    - name: apply-config
+      inputs:
+        parameters:
+          - name: tenant-id
+      script:
+        image: bitnami/kubectl:latest
+        command: [bash]
+        source: |
+          cat <<EOF | kubectl apply -f -
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: tenant-config
+            namespace: tenant-{{inputs.parameters.tenant-id}}
+          data:
+            tenant-id: "{{inputs.parameters.tenant-id}}"
+            tier: "pro"
+            region: "us-east-1"
+          EOF
+          echo "config applied to tenant-{{inputs.parameters.tenant-id}}"
+
+    - name: validate
+      inputs:
+        parameters:
+          - name: tenant-id
+      script:
+        image: bitnami/kubectl:latest
+        command: [bash]
+        source: |
+          kubectl get namespace tenant-{{inputs.parameters.tenant-id}}
+          kubectl get configmap tenant-config -n tenant-{{inputs.parameters.tenant-id}}
+          echo "provisioning complete for tenant: {{inputs.parameters.tenant-id}}"
