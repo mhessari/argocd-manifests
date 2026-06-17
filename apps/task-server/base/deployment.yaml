@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: task-server
+  namespace: task-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: task-server
+  template:
+    metadata:
+      labels:
+        app: task-server
+    spec:
+      containers:
+        - name: task-server
+          image: task-server:latest
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
